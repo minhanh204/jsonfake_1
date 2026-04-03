@@ -1,0 +1,23 @@
+services:
+  app:
+    build: .
+    container_name: seeder_backend
+    ports:
+      - "8080:8080"
+    environment:
+      - SPRING_DATA_MONGODB_URI=mongodb://mongodb_seeder:27017/testdb
+    depends_on:
+      - db
+    networks:
+      - seeder-net
+
+  db:
+    image: mongo:latest
+    container_name: mongodb_seeder
+    ports:
+      - "27017:27017"
+    networks:
+      - seeder-net
+
+networks:
+  seeder-net:

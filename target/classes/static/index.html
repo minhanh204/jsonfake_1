@@ -1,0 +1,233 @@
+<!-- <!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>MongoDB Data Seeder Control Panel</title>
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
+    <style>
+      body {
+        background-color: #f8f9fa;
+        padding: 20px;
+      }
+      .metric-card {
+        background: white;
+        padding: 20px;
+        border-radius: 10px;
+        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+      }
+      .progress {
+        height: 25px;
+      }
+      .form-label-sm {
+        font-size: 0.85rem;
+        font-weight: bold;
+        margin-bottom: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h2 class="mb-4 text-center">MongoDB Data Seeder</h2>
+      <div class="row">
+        <div class="col-md-5">
+          <div class="metric-card">
+            <h5>Cấu hình Job</h5>
+            <div class="row g-2 mb-3">
+              <div class="col-md-12">
+                <label class="form-label-sm">MongoDB URI</label>
+                <input
+                  type="text"
+                  id="inputUri"
+                  class="form-control form-control-sm"
+                  value="mongodb://mongodb:27017"
+                />
+              </div>
+              <div class="col-md-6">
+                <label class="form-label-sm">DB Name</label>
+                <input
+                  type="text"
+                  id="inputDb"
+                  class="form-control form-control-sm"
+                  value="seeder_db"
+                />
+              </div>
+              <div class="col-md-6">
+                <label class="form-label-sm">Collection</label>
+                <input
+                  type="text"
+                  id="inputCol"
+                  class="form-control form-control-sm"
+                  value="users"
+                />
+              </div>
+              <div class="col-md-4">
+                <label class="form-label-sm">N (Số lượng)</label>
+                <input
+                  type="number"
+                  id="inputN"
+                  class="form-control form-control-sm"
+                  value="100000"
+                />
+              </div>
+              <div class="col-md-4">
+                <label class="form-label-sm">T (Số luồng)</label>
+                <input
+                  type="number"
+                  id="inputT"
+                  class="form-control form-control-sm"
+                  value="4"
+                />
+              </div>
+              <div class="col-md-4">
+                <label class="form-label-sm">Batch Size</label>
+                <input
+                  type="number"
+                  id="inputBatch"
+                  class="form-control form-control-sm"
+                  value="1000"
+                />
+              </div>
+            </div>
+            <label class="form-label-sm">JSON Schema</label>
+            <textarea id="schemaJson" class="form-control mb-3" rows="8">
+{"type": "object", "properties": { "name": { "type": "string" }, "email": { "type": "string", "format": "email" }, "birthday": { "type": "string", "format": "date" } }, "required": ["name", "email", "birthday"]}</textarea
+            >
+            <button onclick="createJob()" class="btn btn-primary w-100">
+              1. Tạo Job
+            </button>
+          </div>
+        </div>
+        <div class="col-md-7">
+          <div class="metric-card">
+            <h5>
+              Trạng thái Job:
+              <span id="status" class="badge bg-secondary text-uppercase"
+                >N/A</span
+              >
+            </h5>
+            <hr />
+            <p><strong>ID:</strong> <span id="jobIdDisplay">Chưa có</span></p>
+            <div class="mb-3">
+              <label>Tiến độ: <span id="progressPercent">0</span>%</label>
+              <div class="progress">
+                <div
+                  id="progressBar"
+                  class="progress-bar progress-bar-striped progress-bar-animated"
+                  style="width: 0%"
+                ></div>
+              </div>
+            </div>
+            <div class="row text-center mb-4">
+              <div class="col-6">
+                <h6>Đã chèn</h6>
+                <h3 id="insertedRecords">0</h3>
+              </div>
+              <div class="col-6">
+                <h6>Tổng số</h6>
+                <h3 id="totalRecords">0</h3>
+              </div>
+            </div>
+            <div class="d-flex gap-2">
+              <button
+                onclick="startJob()"
+                id="btnStart"
+                class="btn btn-success flex-fill"
+                disabled
+              >
+                2. Start
+              </button>
+              <button
+                onclick="stopJob()"
+                id="btnStop"
+                class="btn btn-danger flex-fill"
+                disabled
+              >
+                Stop
+              </button>
+            </div>
+            <div id="errorAlert" class="alert alert-danger mt-3 d-none"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script>
+      let currentJobId = null;
+      let pollInterval = null;
+      async function createJob() {
+        try {
+          const config = {
+            mongodbUri: document.getElementById("inputUri").value,
+            dbName: document.getElementById("inputDb").value,
+            collectionName: document.getElementById("inputCol").value,
+            n: parseInt(document.getElementById("inputN").value),
+            t: parseInt(document.getElementById("inputT").value),
+            batchSize: parseInt(document.getElementById("inputBatch").value),
+            schema: JSON.parse(document.getElementById("schemaJson").value),
+          };
+          const res = await fetch("/api/jobs", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(config),
+          });
+          const data = await res.json();
+          currentJobId = data.jobId;
+          document.getElementById("jobIdDisplay").innerText = currentJobId;
+          document.getElementById("btnStart").disabled = false;
+          document.getElementById("errorAlert").classList.add("d-none");
+          updateStatus("CREATED", "info");
+        } catch (e) {
+          const alert = document.getElementById("errorAlert");
+          alert.innerText = "Lỗi cấu hình: " + e.message;
+          alert.classList.remove("d-none");
+        }
+      }
+      async function startJob() {
+        await fetch(`/api/jobs/${currentJobId}/start`, { method: "POST" });
+        document.getElementById("btnStart").disabled = true;
+        document.getElementById("btnStop").disabled = false;
+        startPolling();
+      }
+      async function stopJob() {
+        await fetch(`/api/jobs/${currentJobId}/stop`, { method: "POST" });
+        document.getElementById("btnStop").disabled = true;
+      }
+      function startPolling() {
+        if (pollInterval) clearInterval(pollInterval);
+        pollInterval = setInterval(async () => {
+          const res = await fetch(`/api/jobs/${currentJobId}`);
+          const data = await res.json();
+          document.getElementById("insertedRecords").innerText = (
+            data.insertedRecords || 0
+          ).toLocaleString();
+          document.getElementById("totalRecords").innerText = (
+            data.totalRecords || 0
+          ).toLocaleString();
+          document.getElementById("status").innerText = data.status;
+          const percent =
+            data.totalRecords > 0
+              ? Math.round((data.insertedRecords / data.totalRecords) * 100)
+              : 0;
+          document.getElementById("progressBar").style.width = percent + "%";
+          document.getElementById("progressPercent").innerText = percent;
+          if (["COMPLETED", "STOPPED", "FAILED"].includes(data.status)) {
+            clearInterval(pollInterval);
+            document.getElementById("btnStop").disabled = true;
+            if (data.error) {
+              const alert = document.getElementById("errorAlert");
+              alert.innerText = data.error;
+              alert.classList.remove("d-none");
+            }
+          }
+        }, 1000);
+      }
+      function updateStatus(text, type) {
+        const el = document.getElementById("status");
+        el.innerText = text;
+        el.className = `badge bg-${type} text-uppercase`;
+      }
+    </script>
+  </body>
+</html> -->
